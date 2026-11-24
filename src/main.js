@@ -171,7 +171,7 @@ let scene3d;
 let camera3d;
 let stageGroup;
 let robotGroup;
-let cameraMode = 'first-person';
+let cameraMode = 'free';
 let robotBodyMaterial;
 let robotHeadMaterial;
 let energyMeshes = [];
@@ -397,12 +397,12 @@ function setupStageDrag() {
 
   canvas.addEventListener('pointermove', event => {
     if (!dragging) return;
-    if (running && cameraMode === 'first-person') {
+    if (cameraMode === 'first-person' || cameraMode === 'fixed') {
       lastX = event.clientX;
       lastY = event.clientY;
       return;
     }
-    const freeCamera = !running || cameraMode === 'free';
+    const freeCamera = cameraMode === 'free';
     if (freeCamera) cameraYaw += (event.clientX - lastX) * 0.012;
     cameraPitch = clamp(cameraPitch + (event.clientY - lastY) * 0.008,
       freeCamera ? minCameraPitch : 0.35, maxCameraPitch);
@@ -896,7 +896,7 @@ function createRobotMesh() {
 function updateStage3D(time) {
   updateCamera3D();
   applyRobotToMesh();
-  robotGroup.visible = !(running && cameraMode === 'first-person');
+  robotGroup.visible = cameraMode !== 'first-person';
   energyMeshes.forEach(mesh => {
     mesh.visible = !collected.has(mesh.userData.key);
     mesh.position.y = mesh.userData.baseY + Math.sin(time * 0.003 + mesh.userData.index) * 0.08;
@@ -905,7 +905,7 @@ function updateStage3D(time) {
 }
 
 function updateCamera3D() {
-  const mode = running ? cameraMode : 'free';
+  const mode = cameraMode;
   const firstPerson = mode === 'first-person';
   const fov = firstPerson ? 72 : 42;
   if (camera3d.fov !== fov) {
@@ -922,8 +922,10 @@ function updateCamera3D() {
     return;
   }
   const yaw = mode === 'north' ? Math.PI / 2
-    : mode === 'heading' ? Math.atan2(-heading.z, -heading.x) : cameraYaw;
-  const pitch = mode === 'north' || mode === 'heading' ? clamp(cameraPitch, 0.35, maxCameraPitch) : cameraPitch;
+    : mode === 'heading' ? Math.atan2(-heading.z, -heading.x)
+    : mode === 'fixed' ? defaultCameraYaw : cameraYaw;
+  const pitch = mode === 'fixed' ? defaultCameraPitch
+    : mode === 'north' || mode === 'heading' ? clamp(cameraPitch, 0.35, maxCameraPitch) : cameraPitch;
   const level = levels[levelIndex];
   const target = mode === 'heading' ? gridToWorld(robotState.x, robotState.z) : { x: 0, z: 0 };
   const radius = Math.max(5.6, Math.hypot(level.width, level.depth) * 0.65 /

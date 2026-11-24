@@ -60,15 +60,15 @@
         <div class="camera-modes" role="group" aria-label="カメラの表示モード">
           <button type="button" data-camera-mode="north" aria-pressed="false">ノースアップ</button>
           <button type="button" data-camera-mode="heading" aria-pressed="false">ヘディングアップ</button>
-          <button type="button" data-camera-mode="first-person" aria-pressed="true">1人称視点</button>
-          <button type="button" data-camera-mode="free" aria-pressed="false">自由視点</button>
+          <button type="button" data-camera-mode="first-person" aria-pressed="false">1人称視点</button>
+          <button type="button" data-camera-mode="free" aria-pressed="true">自由視点</button>
+          <button type="button" data-camera-mode="fixed" aria-pressed="false">固定視点</button>
         </div>
         <div class="scene-wrap" id="sceneWrap">
           <canvas id="scene"></canvas>
           <div class="scene-status ready" id="sceneStatus">READY</div>
           <div class="legend">
             <span><b class="legend-energy"></b>エネルギー</span>
-            <span><b class="legend-wall"></b>障害物</span>
           </div>
         </div>
         <div class="stage-footer">
