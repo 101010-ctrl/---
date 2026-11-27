@@ -162,8 +162,6 @@ let startBlock;
 let lastToolboxXml = '';
 let levelIndex = 0;
 let unlockedLevelIndex = 0;
-const compactViewport = window.matchMedia?.('(max-width: 720px), (max-width: 1050px) and (max-height: 500px)');
-const useTouchControls = Boolean(window.matchMedia?.('(pointer: coarse)')?.matches || compactViewport?.matches || navigator.maxTouchPoints > 0);
 let running = false;
 let collected = new Set();
 let stepIndex = 0;
@@ -248,7 +246,6 @@ function renderLevelTabs() {
 }
 
 function initProgram() {
-  document.body.classList.toggle('touch-controls', useTouchControls);
   if (!Blockly) {
     $('blocklyDiv').innerHTML = '<div class="blockly-load-error">Blocklyを読み込めませんでした</div>';
     return;
@@ -263,7 +260,7 @@ function initProgram() {
     trashcan: false,
     scrollbars: true,
     grid: { spacing: 20, length: 3, colour: '#d7d7d7', snap: true },
-    zoom: { controls: true, wheel: true, startScale: useTouchControls ? 1 : 0.82, maxScale: 1.25, minScale: 0.6, scaleSpeed: 1.08 }
+    zoom: { controls: true, wheel: true, startScale: 0.82, maxScale: 1.25, minScale: 0.6, scaleSpeed: 1.08 }
   });
 
   createStartProgram();
@@ -273,17 +270,10 @@ function initProgram() {
     updateGeneratedCode();
     updateToolboxForLevel();
   });
-  const resizeGame = () => {
+  window.addEventListener('resize', () => {
     Blockly.svgResize(blocklyWorkspace);
     resizeCanvas();
-  };
-  window.addEventListener('resize', resizeGame);
-  window.visualViewport?.addEventListener('resize', resizeGame);
-  if (window.ResizeObserver) {
-    const observer = new ResizeObserver(resizeGame);
-    observer.observe($('programTrack'));
-    observer.observe($('sceneWrap'));
-  }
+  });
 
   $('clearBtn').onclick = () => {
     if (!running) {
@@ -306,7 +296,7 @@ function createStartProgram() {
   startBlock = blocklyWorkspace.newBlock('path_start');
   startBlock.initSvg();
   startBlock.render();
-  startBlock.moveBy(useTouchControls ? 12 : 28, 28);
+  startBlock.moveBy(28, 28);
   startBlock.setDeletable(false);
   startBlock.setMovable(false);
 }
@@ -337,11 +327,6 @@ function toolboxXmlForLevel(index) {
   const remaining = type => Math.max(0, (level.blockLimits?.[type] || 0) - (counts[type] || 0));
   const hasRepeat = (level.blockLimits?.repeat_times || 0) > 0;
   const hasTurns = (level.blockLimits?.robot_turn_right || 0) > 0 || (level.blockLimits?.robot_turn_left || 0) > 0;
-  if (useTouchControls) {
-    const types = ['robot_move_forward', ...(hasTurns ? ['robot_turn_right', 'robot_turn_left'] : []), ...(hasRepeat ? ['repeat_times'] : [])];
-    const names = { robot_move_forward: 'すすむ', robot_turn_right: 'みぎへ', robot_turn_left: 'ひだりへ', repeat_times: 'くりかえし' };
-    return `<xml>${types.map(type => `<label text="${names[type]} ${remaining(type)}回"></label><block type="${type}"${disabled(type)}></block>`).join('')}</xml>`;
-  }
   const repeatBlock = hasRepeat ? `<block type="repeat_times"${disabled('repeat_times')}></block>` : '';
   const turnBlocks = hasTurns
     ? `
@@ -384,19 +369,16 @@ function initStage() {
 
   buildStageMeshes();
   setupStageDrag();
-  const selectCameraMode = mode => {
-    cameraMode = mode;
-    canvas.style.touchAction = cameraMode === 'fixed' || cameraMode === 'first-person' ? 'pan-y' : 'none';
-    document.querySelectorAll('[data-camera-mode]').forEach(option => {
-      option.setAttribute('aria-pressed', String(option.dataset.cameraMode === mode));
-    });
-    $('cameraSelect').value = mode;
-    drawScene(lastFrameTime);
-  };
   document.querySelectorAll('[data-camera-mode]').forEach(button => {
-    button.addEventListener('click', () => selectCameraMode(button.dataset.cameraMode));
+    button.addEventListener('click', () => {
+      cameraMode = button.dataset.cameraMode;
+      canvas.style.touchAction = cameraMode === 'fixed' || cameraMode === 'first-person' ? 'pan-y' : 'none';
+      document.querySelectorAll('[data-camera-mode]').forEach(option => {
+        option.setAttribute('aria-pressed', String(option === button));
+      });
+      drawScene(lastFrameTime);
+    });
   });
-  $('cameraSelect').addEventListener('change', event => selectCameraMode(event.target.value));
   resizeCanvas();
   expose3DApi();
   requestAnimationFrame(drawLoop);
@@ -951,13 +933,8 @@ function updateCamera3D() {
     : mode === 'north' || mode === 'heading' ? clamp(cameraPitch, 0.35, maxCameraPitch) : cameraPitch;
   const level = levels[levelIndex];
   const target = mode === 'heading' ? gridToWorld(robotState.x, robotState.z) : { x: 0, z: 0 };
-  let radius = Math.max(5.6, Math.hypot(level.width, level.depth) * 0.65 /
+  const radius = Math.max(5.6, Math.hypot(level.width, level.depth) * 0.65 /
     Math.min(1, camera3d.aspect)) * (mode === 'heading' ? 1.35 : 1);
-  if (compactViewport?.matches) {
-    const halfFov = Math.atan(Math.tan(THREE.MathUtils.degToRad(camera3d.fov) / 2) * Math.min(1, camera3d.aspect));
-    const stageRadius = Math.hypot(level.width, level.depth, 2.4) / 2;
-    radius = Math.max(radius, stageRadius / Math.sin(halfFov) * (mode === 'heading' ? 1.35 : 1));
-  }
   camera3d.position.set(
     target.x + Math.cos(pitch) * Math.cos(yaw) * radius,
     Math.sin(pitch) * radius + 0.45,
