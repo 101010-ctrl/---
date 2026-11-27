@@ -162,6 +162,7 @@ let startBlock;
 let lastToolboxXml = '';
 let levelIndex = 0;
 let unlockedLevelIndex = 0;
+const useTouchControls = Boolean(window.matchMedia?.('(pointer: coarse)')?.matches || navigator.maxTouchPoints > 0);
 let running = false;
 let collected = new Set();
 let stepIndex = 0;
@@ -246,6 +247,7 @@ function renderLevelTabs() {
 }
 
 function initProgram() {
+  document.body.classList.toggle('touch-controls', useTouchControls);
   if (!Blockly) {
     $('blocklyDiv').innerHTML = '<div class="blockly-load-error">Blocklyを読み込めませんでした</div>';
     return;
@@ -260,7 +262,7 @@ function initProgram() {
     trashcan: false,
     scrollbars: true,
     grid: { spacing: 20, length: 3, colour: '#d7d7d7', snap: true },
-    zoom: { controls: true, wheel: true, startScale: 0.82, maxScale: 1.25, minScale: 0.6, scaleSpeed: 1.08 }
+    zoom: { controls: true, wheel: true, startScale: useTouchControls ? 1 : 0.82, maxScale: 1.25, minScale: 0.6, scaleSpeed: 1.08 }
   });
 
   createStartProgram();
@@ -296,7 +298,7 @@ function createStartProgram() {
   startBlock = blocklyWorkspace.newBlock('path_start');
   startBlock.initSvg();
   startBlock.render();
-  startBlock.moveBy(28, 28);
+  startBlock.moveBy(useTouchControls ? 12 : 28, 28);
   startBlock.setDeletable(false);
   startBlock.setMovable(false);
 }
@@ -327,6 +329,11 @@ function toolboxXmlForLevel(index) {
   const remaining = type => Math.max(0, (level.blockLimits?.[type] || 0) - (counts[type] || 0));
   const hasRepeat = (level.blockLimits?.repeat_times || 0) > 0;
   const hasTurns = (level.blockLimits?.robot_turn_right || 0) > 0 || (level.blockLimits?.robot_turn_left || 0) > 0;
+  if (useTouchControls) {
+    const types = ['robot_move_forward', ...(hasTurns ? ['robot_turn_right', 'robot_turn_left'] : []), ...(hasRepeat ? ['repeat_times'] : [])];
+    const names = { robot_move_forward: 'すすむ', robot_turn_right: 'みぎへ', robot_turn_left: 'ひだりへ', repeat_times: 'くりかえし' };
+    return `<xml>${types.map(type => `<label text="${names[type]} ${remaining(type)}回"></label><block type="${type}"${disabled(type)}></block>`).join('')}</xml>`;
+  }
   const repeatBlock = hasRepeat ? `<block type="repeat_times"${disabled('repeat_times')}></block>` : '';
   const turnBlocks = hasTurns
     ? `
@@ -372,6 +379,7 @@ function initStage() {
   document.querySelectorAll('[data-camera-mode]').forEach(button => {
     button.addEventListener('click', () => {
       cameraMode = button.dataset.cameraMode;
+      canvas.style.touchAction = cameraMode === 'fixed' || cameraMode === 'first-person' ? 'pan-y' : 'none';
       document.querySelectorAll('[data-camera-mode]').forEach(option => {
         option.setAttribute('aria-pressed', String(option === button));
       });
@@ -384,19 +392,21 @@ function initStage() {
 }
 
 function setupStageDrag() {
-  let dragging = false;
+  let activePointerId = null;
   let lastX = 0;
   let lastY = 0;
 
   canvas.addEventListener('pointerdown', event => {
-    dragging = true;
+    if (activePointerId !== null || (event.pointerType === 'mouse' && event.button !== 0)) return;
+    if (cameraMode === 'first-person' || cameraMode === 'fixed') return;
+    activePointerId = event.pointerId;
     lastX = event.clientX;
     lastY = event.clientY;
     canvas.setPointerCapture?.(event.pointerId);
   });
 
   canvas.addEventListener('pointermove', event => {
-    if (!dragging) return;
+    if (event.pointerId !== activePointerId) return;
     if (cameraMode === 'first-person' || cameraMode === 'fixed') {
       lastX = event.clientX;
       lastY = event.clientY;
@@ -411,13 +421,15 @@ function setupStageDrag() {
   });
 
   const stopDragging = event => {
-    dragging = false;
-    if (event?.pointerId !== undefined) canvas.releasePointerCapture?.(event.pointerId);
+    if (event.pointerId !== activePointerId) return;
+    const pointerId = activePointerId;
+    activePointerId = null;
+    if (canvas.hasPointerCapture?.(pointerId)) canvas.releasePointerCapture(pointerId);
   };
 
   canvas.addEventListener('pointerup', stopDragging);
   canvas.addEventListener('pointercancel', stopDragging);
-  canvas.addEventListener('pointerleave', stopDragging);
+  canvas.addEventListener('lostpointercapture', stopDragging);
 }
 
 function resizeCanvas() {
